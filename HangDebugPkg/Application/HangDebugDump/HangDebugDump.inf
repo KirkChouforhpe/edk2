@@ -1,0 +1,39 @@
+## @file
+#  HangDebugDump: print the HangDebug log, current or previous boot, from
+#  the UEFI Shell.
+#
+#  Copyright (c) 2026, Kirk Chou. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HangDebugDump
+  FILE_GUID                      = 5f863067-e6fd-44f6-9f05-73cf90421c30
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = ShellCEntryLib
+
+#
+#  VALID_ARCHITECTURES           = IA32 X64
+#
+
+[Sources]
+  HangDebugDump.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ShellPkg/ShellPkg.dec
+  HangDebugPkg/HangDebugPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  HangDebugLogLib
+  ShellCEntryLib
+  UefiApplicationEntryPoint
+  UefiLib
+
+[Guids]
+  gHangDebugLogGuid           ## SOMETIMES_CONSUMES ## SystemTable
+  gHangDebugPreviousLogGuid   ## SOMETIMES_CONSUMES ## SystemTable

@@ -1,0 +1,77 @@
+## @file
+#  HangDebugPkg: resident debug tool for boot hangs (for example a hang while
+#  the OS loader spins under the logo).
+#
+#  HangDebugDxe keeps a ring buffer log of boot service calls, status codes
+#  and boot milestones. HangDebugSmm samples the instruction pointer of every
+#  CPU from SMM, which keeps working after ExitBootServices and while DXE
+#  code spins with interrupts disabled. HangDebugDump prints the log, also
+#  the copy that survived a warm reset, from the UEFI Shell.
+#
+#  Copyright (c) 2026, Kirk Chou. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = HangDebugPkg
+  PACKAGE_GUID                   = 1defd60c-c767-44bf-b303-f33823711add
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[LibraryClasses]
+  ##  @libraryclass  Lock free helpers to write and parse the HangDebug log.
+  HangDebugLogLib|Include/Library/HangDebugLogLib.h
+
+[Guids]
+  ## Current boot log: configuration table, protocol and variable GUID.
+  #  Include/Guid/HangDebugLog.h
+  gHangDebugLogGuid         = { 0x380d4f04, 0xef70, 0x4f60, { 0xa5, 0x82, 0x42, 0xad, 0xc1, 0x6a, 0x85, 0xe3 } }
+
+  ## Copy of the previous boot log: configuration table GUID.
+  #  Include/Guid/HangDebugLog.h
+  gHangDebugPreviousLogGuid = { 0x90d67bd2, 0x453f, 0x4ae4, { 0x95, 0x3f, 0x88, 0xf9, 0x2a, 0xec, 0xba, 0xcb } }
+
+  gHangDebugPkgTokenSpaceGuid = { 0xe8076c32, 0xb2a8, 0x44c4, { 0x98, 0x4f, 0x96, 0xf3, 0x37, 0xe9, 0xb4, 0x95 } }
+
+[PcdsFixedAtBuild, PcdsPatchableInModule]
+  ## Size of the log buffer in 4 KiB pages.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugLogPages|64|UINT32|0x00000001
+
+  ## Number of image records kept in the log, used to turn addresses into
+  #  image name + offset.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugImageMax|256|UINT32|0x00000002
+
+  ## Services hooked by HangDebugDxe. ExitBootServices() is always hooked.
+  #  BIT0  - LoadImage                BIT8  - WaitForEvent
+  #  BIT1  - StartImage               BIT9  - Stall
+  #  BIT2  - ConnectController        BIT10 - AllocatePages
+  #  BIT3  - DisconnectController     BIT11 - AllocatePool
+  #  BIT4  - LocateProtocol           BIT12 - SignalEvent
+  #  BIT5  - OpenProtocol             BIT16 - GetVariable
+  #  BIT6  - HandleProtocol           BIT17 - SetVariable
+  #  BIT7  - InstallProtocolInterface
+  #  OpenProtocol, HandleProtocol, Stall and the allocation services are called
+  #  very often and overwrite the ring quickly, so they are off by default.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugHookMask|0x0003019F|UINT32|0x00000003
+
+  ## Heartbeat period in milliseconds. 0 disables the heartbeat.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugHeartbeatMs|1000|UINT32|0x00000004
+
+  ## Number of heartbeats without new activity before a possible hang is
+  #  reported on the serial port. 0 disables the report.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugStallHeartbeats|5|UINT32|0x00000005
+
+  ## Print milestones and hang reports to the serial port.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSerialEcho|TRUE|BOOLEAN|0x00000006
+
+  ## Period of the periodic SMI used by HangDebugSmm, in 100 ns units.
+  #  Only used when the platform produces the periodic timer dispatch protocol.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSmiPeriod|1000000|UINT64|0x00000007
+
+  ## Minimum time between two CPU samples taken by HangDebugSmm, in
+  #  milliseconds. 0 samples on every SMI.
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSmiSampleIntervalMs|100|UINT32|0x00000008

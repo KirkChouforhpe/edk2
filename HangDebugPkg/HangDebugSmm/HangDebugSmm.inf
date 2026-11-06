@@ -1,0 +1,60 @@
+## @file
+#  HangDebugSmm: sample the instruction pointer of every CPU from SMM into
+#  the HangDebugDxe log. Keeps working after ExitBootServices.
+#
+#  Debug tool only, do not include in production firmware.
+#
+#  Copyright (c) 2026, Kirk Chou. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HangDebugSmm
+  FILE_GUID                      = 7d3c16dd-1982-4f44-8dbd-545d81ab88b1
+  MODULE_TYPE                    = DXE_SMM_DRIVER
+  VERSION_STRING                 = 1.0
+  PI_SPECIFICATION_VERSION       = 0x0001000A
+  ENTRY_POINT                    = HangDebugSmmEntryPoint
+
+#
+#  VALID_ARCHITECTURES           = IA32 X64
+#
+
+[Sources]
+  HangDebugSmm.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  HangDebugPkg/HangDebugPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  HangDebugLogLib
+  PcdLib
+  SmmMemLib
+  SmmServicesTableLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gHangDebugLogGuid                           ## CONSUMES ## Protocol
+
+[Protocols]
+  gEfiSmmCpuProtocolGuid                      ## CONSUMES
+  gEfiSmmPeriodicTimerDispatch2ProtocolGuid   ## SOMETIMES_CONSUMES
+
+[Pcd]
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSmiPeriod             ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSmiSampleIntervalMs   ## CONSUMES
+
+[Depex]
+  #
+  # gHangDebugLogGuid is a UEFI protocol, the SMM dispatcher falls back to
+  # the UEFI protocol database for it.
+  #
+  gHangDebugLogGuid AND
+  gEfiSmmCpuProtocolGuid

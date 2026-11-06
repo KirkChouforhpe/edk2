@@ -1,0 +1,76 @@
+## @file
+#  HangDebugDxe: resident boot hang logger.
+#
+#  Logs boot and runtime services calls, status codes and boot milestones to
+#  a ring buffer in reserved memory that survives a warm reset, and reports
+#  calls that never returned on the serial port.
+#
+#  Copyright (c) 2026, Kirk Chou. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HangDebugDxe
+  FILE_GUID                      = a906ed12-38e3-4e8c-a482-f8dcba32af19
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = HangDebugDxeEntryPoint
+
+#
+#  VALID_ARCHITECTURES           = IA32 X64
+#
+
+[Sources]
+  HangDebugDxe.c
+  HangDebugDxe.h
+  ServiceHooks.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  HangDebugPkg/HangDebugPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  HangDebugLogLib
+  MemoryAllocationLib
+  PcdLib
+  PeCoffGetEntryPointLib
+  PrintLib
+  SerialPortLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Guids]
+  gHangDebugLogGuid                 ## PRODUCES ## SystemTable
+                                    ## PRODUCES ## Protocol
+                                    ## SOMETIMES_CONSUMES ## Variable:L"HangDebugLogAddress"
+                                    ## SOMETIMES_PRODUCES ## Variable:L"HangDebugLogAddress"
+  gHangDebugPreviousLogGuid         ## SOMETIMES_PRODUCES ## SystemTable
+  gEfiDebugImageInfoTableGuid       ## CONSUMES ## SystemTable
+  gEfiEndOfDxeEventGroupGuid        ## CONSUMES ## Event
+  gEfiEventExitBootServicesGuid     ## CONSUMES ## Event
+
+[Protocols]
+  gEfiLoadedImageProtocolGuid       ## CONSUMES
+  gEfiRscHandlerProtocolGuid        ## SOMETIMES_CONSUMES
+
+[Pcd]
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugLogPages          ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugImageMax          ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugHookMask          ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugHeartbeatMs       ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugStallHeartbeats   ## CONSUMES
+  gHangDebugPkgTokenSpaceGuid.PcdHangDebugSerialEcho        ## CONSUMES
+
+[Depex]
+  gEfiVariableArchProtocolGuid AND
+  gEfiVariableWriteArchProtocolGuid AND
+  gEfiMetronomeArchProtocolGuid

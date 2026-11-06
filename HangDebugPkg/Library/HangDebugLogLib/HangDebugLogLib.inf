@@ -1,0 +1,32 @@
+## @file
+#  Lock free helpers to initialize, write and parse the HangDebug log.
+#
+#  Copyright (c) 2026, Kirk Chou. All rights reserved.<BR>
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HangDebugLogLib
+  FILE_GUID                      = 84c493ee-17e0-4bc2-872d-f22383ee7c80
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = HangDebugLogLib
+
+#
+#  VALID_ARCHITECTURES           = IA32 X64
+#
+
+[Sources]
+  HangDebugLogLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  HangDebugPkg/HangDebugPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  PrintLib
+  SynchronizationLib
