@@ -328,7 +328,7 @@ class MetaFileParser(object):
                 S1 = ItemList[1].upper()
             else:
                 S1 = TAB_ARCH_COMMON
-            S1 = ReplaceMacro(S1, self._Macros)
+            S1 = ReplaceMacro(S1, self._Macros).upper()
             ArchList.add(S1)
 
             # S2 may be Platform or ModuleType
@@ -1435,6 +1435,7 @@ class DscParser(MetaFileParser):
             else:
                 self._InSubsection = False
             try:
+                self.__ExpandSectionScope()
                 Processer[self._ItemType]()
             except EvaluationException as Excpt:
                 #
@@ -1467,8 +1468,6 @@ class DscParser(MetaFileParser):
                 continue
 
             NewOwner = self._IdMapping.get(Owner, -1)
-            if NewOwner > 0:
-                self.__ExpandArchitectureScope()
             self._Enabled = int((not self._DirectiveEvalStack) or (False not in self._DirectiveEvalStack))
             self._LastItem = self._Store(
                                 self._ItemType,
@@ -1723,16 +1722,36 @@ class DscParser(MetaFileParser):
 
     def __ProcessComponent(self):
         self._ValueList[0] = ReplaceMacro(self._ValueList[0], self._Macros)
-        self.__ExpandArchitectureScope()
 
-    def __ExpandArchitectureScope(self):
-        OriginalArch = self._Scope[0][0]
-        self._Scope[0][0] = ReplaceMacro(OriginalArch, self._Macros)
-        if '$(' in self._Scope[0][0] and OriginalArch != TAB_ARCH_COMMON:
-            EdkLogger.warn("Parser",
-                           "Macro in arch field was not resolved. "
-                           "'%s' used in section header is not defined." % OriginalArch,
-                           File=self._FileWithError, Line=self._LineIndex + 1)
+    ## Expand macros used in the architecture of the current record
+    #
+    # This is independent of record ownership: a top-level section header in
+    # an !include'd file is not owned by a Component, but its macros must still
+    # be expanded as if the file content were pasted into the DSC file.
+    #
+    # Unresolved or empty fields are reported on the section header record
+    # itself, rather than on every record of the section.
+    #
+    def __ExpandSectionScope(self):
+        IsSectionHeader = self._ItemType == MODEL_META_DATA_SECTION_HEADER
+
+        for Scope in self._Scope:
+            OriginalValue = Scope[0]
+            if '$(' in OriginalValue:
+                Value = ReplaceMacro(OriginalValue, self._Macros)
+                if '$(' not in Value:
+                    Scope[0] = Value.upper()
+            if not IsSectionHeader:
+                continue
+            if '$(' in Scope[0]:
+                EdkLogger.warn("Parser",
+                               "Macro in section header was not resolved. "
+                               "'%s' used in section header is not defined." % OriginalValue,
+                               File=self._FileWithError, Line=self._LineIndex + 1)
+            elif not Scope[0].strip():
+                EdkLogger.warn("Parser",
+                               "Section header field is empty after macro expansion.",
+                               File=self._FileWithError, Line=self._LineIndex + 1)
 
     def __ProcessBuildOption(self):
         self._ValueList = [ReplaceMacro(Value, self._Macros, RaiseError=False)

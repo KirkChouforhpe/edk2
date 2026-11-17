@@ -242,7 +242,12 @@ class DscParserComponentScopeTests(unittest.TestCase):
         )
         self._assert_component_private_records(parser, "IA32")
 
-    def test_top_level_include_scope_is_not_expanded(self):
+    # An !include'd file is equivalent to pasting its content into the DSC
+    # file (DSC spec 2.2.5), and macros defined in [Defines] are global to
+    # included files (DSC spec 2.2.6). A top-level section header in an
+    # included file is therefore expanded even though it is not owned by a
+    # Component.
+    def test_top_level_include_scope_is_expanded(self):
         parser = self._create_parser(
             "TopLevelInclude.dsc",
             self._platform_content("TopLevelInclude.inc.dsc"),
@@ -256,13 +261,104 @@ class DscParserComponentScopeTests(unittest.TestCase):
 
         library_classes = parser[
             MODEL_EFI_LIBRARY_CLASS,
-            "$(PEI_ARCH)",
+            "IA32",
+            None,
+            -1,
         ]
         self.assertEqual(1, len(library_classes))
-        self.assertEqual("$(PEI_ARCH)", library_classes[0][3])
+        self.assertEqual("IA32", library_classes[0][3])
         self.assertEqual(
             [],
-            parser[MODEL_EFI_LIBRARY_CLASS, "IA32"],
+            parser[MODEL_EFI_LIBRARY_CLASS, "$(PEI_ARCH)"],
+        )
+
+    def test_top_level_include_scope_uses_macro_from_other_include(self):
+        platform_content = self._platform_content(
+            "Library.inc.dsc",
+            define_architecture=False,
+        ).replace(
+            "!include Library.inc.dsc\n",
+            "!include Defines.inc.dsc\n!include Library.inc.dsc\n",
+        )
+        parser = self._create_parser(
+            "OtherInclude.dsc",
+            platform_content,
+            {
+                "Defines.inc.dsc": "  DEFINE PEI_ARCH = IA32\n",
+                "Library.inc.dsc": (
+                    "[LibraryClasses.$(PEI_ARCH)]\n"
+                    "  TestLib|TestPkg/TestLib.inf\n"
+                ),
+            },
+        )
+
+        library_classes = parser[MODEL_EFI_LIBRARY_CLASS, "IA32"]
+        self.assertEqual(1, len(library_classes))
+        self.assertEqual("IA32", library_classes[0][3])
+
+    def test_lowercase_architecture_macro_value_is_uppercased(self):
+        platform_content = self._platform_content(
+            "LowerArch.inc.dsc",
+            macro_architecture="ia32",
+        ).replace(
+            "!include LowerArch.inc.dsc\n",
+            (
+                "[LibraryClasses.$(PEI_ARCH)]\n"
+                "  MainLib|TestPkg/MainLib.inf\n"
+                "\n"
+                "!include LowerArch.inc.dsc\n"
+            ),
+        )
+        parser = self._create_parser(
+            "LowerArch.dsc",
+            platform_content,
+            {
+                "LowerArch.inc.dsc": (
+                    "[LibraryClasses.$(PEI_ARCH)]\n"
+                    "  IncludedLib|TestPkg/IncludedLib.inf\n"
+                ),
+            },
+        )
+
+        library_classes = parser[MODEL_EFI_LIBRARY_CLASS, "IA32", None, -1]
+        self.assertEqual(
+            [("MainLib", "IA32"), ("IncludedLib", "IA32")],
+            [(item[0], item[3]) for item in library_classes],
+        )
+        self.assertEqual([], parser[MODEL_EFI_LIBRARY_CLASS, "ia32"])
+
+    def test_lowercase_component_architecture_macro_value_is_uppercased(self):
+        parser = self._create_parser(
+            "LowerComponent.dsc",
+            self._platform_content(
+                "LowerComponent.inc.dsc",
+                macro_architecture="ia32",
+            ),
+            {
+                "LowerComponent.inc.dsc": self._component_content(
+                    "Components.$(PEI_ARCH)"
+                ),
+            },
+        )
+        self._assert_component_private_records(parser, "IA32")
+
+    def _create_platform_and_include_parser(self, name, section_template):
+        # Place the same sections in the platform DSC and in an !include'd
+        # file, so both the raw parse and the post-processing paths are used.
+        platform_content = self._platform_content(f"{name}.inc.dsc").replace(
+            f"!include {name}.inc.dsc\n",
+            (
+                section_template.format(Origin="Main")
+                + "\n"
+                + f"!include {name}.inc.dsc\n"
+            ),
+        )
+        return self._create_parser(
+            f"{name}.dsc",
+            platform_content,
+            {
+                f"{name}.inc.dsc": section_template.format(Origin="Included"),
+            },
         )
 
     def test_reprocessing_does_not_reuse_component_owner_mapping(self):
@@ -296,13 +392,15 @@ class DscParserComponentScopeTests(unittest.TestCase):
 
         library_classes = parser[
             MODEL_EFI_LIBRARY_CLASS,
-            "$(PEI_ARCH)",
+            "IA32",
+            None,
+            -1,
         ]
         self.assertEqual(1, len(library_classes))
-        self.assertEqual("$(PEI_ARCH)", library_classes[0][3])
+        self.assertEqual("IA32", library_classes[0][3])
         self.assertEqual(
             [],
-            parser[MODEL_EFI_LIBRARY_CLASS, "IA32"],
+            parser[MODEL_EFI_LIBRARY_CLASS, "$(PEI_ARCH)"],
         )
 
     def test_private_subsection_include_keeps_expanded_architecture(self):
