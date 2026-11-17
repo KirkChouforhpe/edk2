@@ -14,7 +14,9 @@ import unittest
 from Common import GlobalData
 from CommonDataClass.DataClass import MODEL_EFI_LIBRARY_CLASS
 from CommonDataClass.DataClass import MODEL_FILE_DSC
+from CommonDataClass.DataClass import MODEL_META_DATA_BUILD_OPTION
 from CommonDataClass.DataClass import MODEL_META_DATA_COMPONENT
+from CommonDataClass.DataClass import MODEL_PCD_DYNAMIC_HII
 from CommonDataClass.DataClass import MODEL_PCD_FIXED_AT_BUILD
 from Common.Misc import PathClass
 from Workspace.MetaFileParser import DscParser
@@ -295,6 +297,88 @@ class DscParserComponentScopeTests(unittest.TestCase):
         library_classes = parser[MODEL_EFI_LIBRARY_CLASS, "IA32"]
         self.assertEqual(1, len(library_classes))
         self.assertEqual("IA32", library_classes[0][3])
+
+    def test_module_type_macro_is_expanded(self):
+        platform_content = self._platform_content(
+            "ModuleType.inc.dsc",
+        ).replace(
+            "!include ModuleType.inc.dsc\n",
+            (
+                "  DEFINE TEST_SEC = sec\n"
+                "\n"
+                "[LibraryClasses.common.$(TEST_SEC)]\n"
+                "  MainLib|TestPkg/MainLib.inf\n"
+                "\n"
+                "!include ModuleType.inc.dsc\n"
+            ),
+        )
+        parser = self._create_parser(
+            "ModuleType.dsc",
+            platform_content,
+            {
+                "ModuleType.inc.dsc": (
+                    "[LibraryClasses.$(PEI_ARCH).$(TEST_SEC)]\n"
+                    "  IncludedLib|TestPkg/IncludedLib.inf\n"
+                ),
+            },
+        )
+
+        library_classes = parser[MODEL_EFI_LIBRARY_CLASS, "IA32"]
+        self.assertEqual(
+            [
+                ("MainLib", "COMMON", "SEC"),
+                ("IncludedLib", "IA32", "SEC"),
+            ],
+            [(item[0], item[3], item[4]) for item in library_classes],
+        )
+
+    def test_build_option_module_type_macro_is_expanded(self):
+        parser = self._create_parser(
+            "BuildOption.dsc",
+            self._platform_content("BuildOption.inc.dsc").replace(
+                "  DEFINE PEI_ARCH = IA32\n",
+                "  DEFINE PEI_ARCH = IA32\n  DEFINE TEST_SEC = SEC\n",
+            ),
+            {
+                "BuildOption.inc.dsc": (
+                    "[BuildOptions.$(PEI_ARCH).EDKII.$(TEST_SEC)]\n"
+                    "  GCC:*_*_*_CC_FLAGS = -DTEST\n"
+                ),
+            },
+        )
+
+        build_options = parser[MODEL_META_DATA_BUILD_OPTION, "IA32"]
+        self.assertEqual(1, len(build_options))
+        self.assertEqual(
+            ["IA32", "EDKII", "SEC"],
+            build_options[0][3:6],
+        )
+
+    def test_sku_and_default_store_macros_are_expanded(self):
+        parser = self._create_parser(
+            "SkuStore.dsc",
+            self._platform_content("SkuStore.inc.dsc").replace(
+                "  DEFINE PEI_ARCH = IA32\n",
+                (
+                    "  DEFINE PEI_ARCH = IA32\n"
+                    "  DEFINE TEST_SKU = Default\n"
+                    "  DEFINE TEST_STORE = Standard\n"
+                ),
+            ),
+            {
+                "SkuStore.inc.dsc": (
+                    "[PcdsDynamicHii.$(PEI_ARCH).$(TEST_SKU).$(TEST_STORE)]\n"
+                    "  gTestPkgTokenSpaceGuid.PcdHii|L\"Var\"|gTestGuid|0x0|0x1\n"
+                ),
+            },
+        )
+
+        hii_pcds = parser[MODEL_PCD_DYNAMIC_HII, "IA32"]
+        self.assertEqual(1, len(hii_pcds))
+        self.assertEqual(
+            ["IA32", "Default", "Standard"],
+            hii_pcds[0][3:6],
+        )
 
     def test_lowercase_architecture_macro_value_is_uppercased(self):
         platform_content = self._platform_content(

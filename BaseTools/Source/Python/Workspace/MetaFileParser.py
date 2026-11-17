@@ -333,14 +333,13 @@ class MetaFileParser(object):
 
             # S2 may be Platform or ModuleType
             if len(ItemList) > 2:
-                if self._SectionName.upper() in SECTIONS_HAVE_ITEM_PCD_SET:
-                    S2 = ItemList[2]
-                else:
-                    S2 = ItemList[2].upper()
+                S2 = ReplaceMacro(ItemList[2], self._Macros)
+                if self._SectionName.upper() not in SECTIONS_HAVE_ITEM_PCD_SET:
+                    S2 = S2.upper()
             else:
                 S2 = TAB_COMMON
             if len(ItemList) > 3:
-                S3 = ItemList[3]
+                S3 = ReplaceMacro(ItemList[3], self._Macros)
             else:
                 S3 = TAB_COMMON
             self._Scope.append([S1, S2, S3])
@@ -1475,8 +1474,8 @@ class DscParser(MetaFileParser):
                                 self._ValueList[1],
                                 self._ValueList[2],
                                 self._Scope[0][0],
-                                S2,
-                                S3,
+                                self._Scope[0][1],
+                                self._Scope[0][2],
                                 NewOwner,
                                 self._From,
                                 self._LineIndex + 1,
@@ -1723,7 +1722,10 @@ class DscParser(MetaFileParser):
     def __ProcessComponent(self):
         self._ValueList[0] = ReplaceMacro(self._ValueList[0], self._Macros)
 
-    ## Expand macros used in the architecture of the current record
+    ## Expand macros used in the section header scope of the current record
+    #
+    # The scope fields are the arch, the module type or SKU ID, and the
+    # default store.
     #
     # This is independent of record ownership: a top-level section header in
     # an !include'd file is not owned by a Component, but its macros must still
@@ -1734,24 +1736,31 @@ class DscParser(MetaFileParser):
     #
     def __ExpandSectionScope(self):
         IsSectionHeader = self._ItemType == MODEL_META_DATA_SECTION_HEADER
+        if IsSectionHeader:
+            SectionName = self._ValueList[0]
+        else:
+            SectionName = self._SectionName
 
         for Scope in self._Scope:
-            OriginalValue = Scope[0]
-            if '$(' in OriginalValue:
-                Value = ReplaceMacro(OriginalValue, self._Macros)
-                if '$(' not in Value:
-                    Scope[0] = Value.upper()
-            if not IsSectionHeader:
-                continue
-            if '$(' in Scope[0]:
-                EdkLogger.warn("Parser",
-                               "Macro in section header was not resolved. "
-                               "'%s' used in section header is not defined." % OriginalValue,
-                               File=self._FileWithError, Line=self._LineIndex + 1)
-            elif not Scope[0].strip():
-                EdkLogger.warn("Parser",
-                               "Section header field is empty after macro expansion.",
-                               File=self._FileWithError, Line=self._LineIndex + 1)
+            for Index in range(3):
+                OriginalValue = Scope[Index]
+                if '$(' in OriginalValue:
+                    Value = ReplaceMacro(OriginalValue, self._Macros)
+                    if '$(' not in Value:
+                        if Index == 0 or (Index == 1 and SectionName.upper() not in SECTIONS_HAVE_ITEM_PCD_SET):
+                            Value = Value.upper()
+                        Scope[Index] = Value
+                if not IsSectionHeader:
+                    continue
+                if '$(' in Scope[Index]:
+                    EdkLogger.warn("Parser",
+                                   "Macro in section header was not resolved. "
+                                   "'%s' used in section header is not defined." % OriginalValue,
+                                   File=self._FileWithError, Line=self._LineIndex + 1)
+                elif not Scope[Index].strip():
+                    EdkLogger.warn("Parser",
+                                   "Section header field is empty after macro expansion.",
+                                   File=self._FileWithError, Line=self._LineIndex + 1)
 
     def __ProcessBuildOption(self):
         self._ValueList = [ReplaceMacro(Value, self._Macros, RaiseError=False)
