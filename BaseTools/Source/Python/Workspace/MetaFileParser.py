@@ -328,18 +328,20 @@ class MetaFileParser(object):
                 S1 = ItemList[1].upper()
             else:
                 S1 = TAB_ARCH_COMMON
-            S1 = ReplaceMacro(S1, self._SectionHeaderMacros).upper()
-            ArchList.add(S1)
+            # Check the ARCH with the macros known at this point, even if the
+            # field itself is expanded later
+            ArchList.add(ReplaceMacro(S1, self._SectionHeaderMacros).upper())
+            S1 = self._ReplaceSectionHeaderMacro(S1).upper()
 
             # S2 may be Platform or ModuleType
             if len(ItemList) > 2:
-                S2 = ReplaceMacro(ItemList[2], self._SectionHeaderMacros)
+                S2 = self._ReplaceSectionHeaderMacro(ItemList[2])
                 if self._SectionName.upper() not in SECTIONS_HAVE_ITEM_PCD_SET:
                     S2 = S2.upper()
             else:
                 S2 = TAB_COMMON
             if len(ItemList) > 3:
-                S3 = ReplaceMacro(ItemList[3], self._SectionHeaderMacros)
+                S3 = self._ReplaceSectionHeaderMacro(ItemList[3])
             else:
                 S3 = TAB_COMMON
             self._Scope.append([S1, S2, S3])
@@ -442,6 +444,10 @@ class MetaFileParser(object):
     @property
     def _SectionHeaderMacros(self):
         return dict(self._FileLocalMacros)
+
+    ## Expand the macros in a section header field when the header is parsed
+    def _ReplaceSectionHeaderMacro(self, Value):
+        return ReplaceMacro(Value, self._SectionHeaderMacros)
 
     ## Construct section Macro dict
     def _ConstructSectionMacroDict(self, Name, Value):
@@ -1368,6 +1374,17 @@ class DscParser(MetaFileParser):
         Macros.update(GlobalData.gCommandLineDefines)
         return Macros
 
+    ## Override parent's method to keep the macros in a section header field
+    #
+    # A DSC macro is positional: a later definition, including one in an
+    # !include'd file, overrides the previous value for the remainder of the
+    # file. The raw parse reads the DSC file without its !include'd files, so
+    # the fields are expanded during post-processing instead, in file order
+    # with the !include'd content in place.
+    #
+    def _ReplaceSectionHeaderMacro(self, Value):
+        return Value
+
     def _PostProcess(self):
         Processer = {
             MODEL_META_DATA_SECTION_HEADER                  :   self.__ProcessSectionHeader,
@@ -1744,8 +1761,12 @@ class DscParser(MetaFileParser):
 
     ## Expand macros used in the section header scope of the current record
     #
-    # The scope fields are the arch, the module type or SKU ID, and the
-    # default store.
+    # The raw parse keeps the macros in a section header (see
+    # _ReplaceSectionHeaderMacro), so the scope fields (arch, module type or
+    # SKU ID, default store) are resolved here for every record, in file order
+    # with the !include'd content in place. A macro redefined in an
+    # !include'd file therefore applies to the section headers that follow
+    # it, as if the file content were pasted into the DSC file.
     #
     # This is independent of record ownership: a top-level section header in
     # an !include'd file is not owned by a Component, but its macros must still

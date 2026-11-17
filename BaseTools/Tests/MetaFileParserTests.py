@@ -542,6 +542,102 @@ class DscParserComponentScopeTests(unittest.TestCase):
             ],
         )
 
+    # A [Defines] macro is positional: a later definition overrides it for
+    # the remainder of the file (DSC spec 2.2.6). An !include'd file is
+    # equivalent to pasting its content into the DSC file (DSC spec 2.2.5),
+    # so a macro redefined in an included file applies to the section headers
+    # that follow it, including those of the including file.
+    def test_macro_redefined_in_include_applies_to_later_section_headers(self):
+        section = (
+            "[PcdsFixedAtBuild.$(PEI_ARCH)]\n"
+            "  gTestPkgTokenSpaceGuid.{Name}|1\n"
+        )
+        included_content = (
+            "[Defines]\n"
+            "  DEFINE PEI_ARCH = X64\n"
+            "\n"
+            + section.format(Name="PcdIncluded")
+        )
+        include_content = self._platform_content("Redefine.inc.dsc").replace(
+            "!include Redefine.inc.dsc\n",
+            (
+                section.format(Name="PcdBefore")
+                + "\n"
+                + "!include Redefine.inc.dsc\n"
+                + "\n"
+                + section.format(Name="PcdAfter")
+            ),
+        )
+        paste_content = include_content.replace(
+            "!include Redefine.inc.dsc\n",
+            included_content,
+        )
+
+        for name, platform_content, included_files in (
+            ("RedefineInclude", include_content,
+             {"Redefine.inc.dsc": included_content}),
+            ("RedefinePaste", paste_content, {}),
+        ):
+            with self.subTest(name):
+                parser = self._create_parser(
+                    f"{name}.dsc",
+                    platform_content,
+                    included_files,
+                )
+                self.assertEqual(
+                    [
+                        ("PcdBefore", "IA32"),
+                        ("PcdIncluded", "X64"),
+                        ("PcdAfter", "X64"),
+                    ],
+                    [
+                        (item[1], item[3])
+                        for item in (
+                            parser[MODEL_PCD_FIXED_AT_BUILD, "IA32"]
+                            + parser[MODEL_PCD_FIXED_AT_BUILD, "X64"]
+                        )
+                    ],
+                )
+
+    def test_macro_redefined_in_include_under_defines_section(self):
+        parser = self._create_parser(
+            "RedefineDefines.dsc",
+            self._platform_content("RedefineDefines.inc.dsc")
+            + "\n"
+            + "[PcdsFixedAtBuild.$(PEI_ARCH)]\n"
+            + "  gTestPkgTokenSpaceGuid.PcdAfter|1\n",
+            {"RedefineDefines.inc.dsc": "  DEFINE PEI_ARCH = X64\n"},
+        )
+
+        self.assertEqual([], parser[MODEL_PCD_FIXED_AT_BUILD, "IA32"])
+        self.assertEqual(
+            [("PcdAfter", "X64")],
+            [
+                (item[1], item[3])
+                for item in parser[MODEL_PCD_FIXED_AT_BUILD, "X64"]
+            ],
+        )
+
+    def test_command_line_macro_overrides_macro_redefined_in_include(self):
+        GlobalData.gCommandLineDefines["PEI_ARCH"] = "IA32"
+        parser = self._create_parser(
+            "RedefineCommandLine.dsc",
+            self._platform_content("RedefineCommandLine.inc.dsc")
+            + "\n"
+            + "[PcdsFixedAtBuild.$(PEI_ARCH)]\n"
+            + "  gTestPkgTokenSpaceGuid.PcdAfter|1\n",
+            {"RedefineCommandLine.inc.dsc": "  DEFINE PEI_ARCH = X64\n"},
+        )
+
+        self.assertEqual([], parser[MODEL_PCD_FIXED_AT_BUILD, "X64"])
+        self.assertEqual(
+            [("PcdAfter", "IA32")],
+            [
+                (item[1], item[3])
+                for item in parser[MODEL_PCD_FIXED_AT_BUILD, "IA32"]
+            ],
+        )
+
     def test_reprocessing_does_not_reuse_component_owner_mapping(self):
         GlobalData.gCommandLineDefines["ENABLE_INCLUDE"] = "FALSE"
         platform_content = self._platform_content("Reprocess.inc.dsc").replace(
