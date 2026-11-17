@@ -445,6 +445,103 @@ class DscParserComponentScopeTests(unittest.TestCase):
             },
         )
 
+    def test_arch_section_macro_is_not_visible_to_common_section_header(self):
+        parser = self._create_platform_and_include_parser(
+            "ArchToCommon",
+            (
+                "[LibraryClasses.IA32]\n"
+                "  DEFINE TEST_SEC = SEC\n"
+                "  {Origin}ArchLib|TestPkg/ArchLib.inf\n"
+                "\n"
+                "[LibraryClasses.common.$(TEST_SEC)]\n"
+                "  {Origin}Lib|TestPkg/TestLib.inf\n"
+            ),
+        )
+
+        library_classes = [
+            (item[0], item[3], item[4])
+            for item in parser[MODEL_EFI_LIBRARY_CLASS, "IA32"]
+            if not item[0].endswith("ArchLib")
+        ]
+        self.assertEqual(
+            [
+                ("MainLib", "COMMON", "$(TEST_SEC)"),
+                ("IncludedLib", "COMMON", "$(TEST_SEC)"),
+            ],
+            library_classes,
+        )
+
+    def test_arch_section_macro_is_not_visible_to_other_arch_header(self):
+        parser = self._create_platform_and_include_parser(
+            "ArchToArch",
+            (
+                "[LibraryClasses.IA32]\n"
+                "  DEFINE OTHER_ARCH = X64\n"
+                "  {Origin}ArchLib|TestPkg/ArchLib.inf\n"
+                "\n"
+                "[LibraryClasses.$(OTHER_ARCH)]\n"
+                "  {Origin}Lib|TestPkg/TestLib.inf\n"
+            ),
+        )
+
+        self.assertEqual([], parser[MODEL_EFI_LIBRARY_CLASS, "X64"])
+        self.assertEqual(
+            [("MainLib", "$(OTHER_ARCH)"), ("IncludedLib", "$(OTHER_ARCH)")],
+            [
+                (item[0], item[3])
+                for item in parser[MODEL_EFI_LIBRARY_CLASS, "$(OTHER_ARCH)"]
+            ],
+        )
+
+    def test_section_macro_is_not_visible_to_own_module_type_header(self):
+        parser = self._create_platform_and_include_parser(
+            "OwnModuleType",
+            (
+                "[LibraryClasses.common.$(SELF_SEC)]\n"
+                "  DEFINE SELF_SEC = SEC\n"
+                "  {Origin}FirstLib|TestPkg/FirstLib.inf\n"
+                "  {Origin}SecondLib|TestPkg/SecondLib.inf\n"
+            ),
+        )
+
+        self.assertEqual(
+            [
+                ("MainFirstLib", "$(SELF_SEC)"),
+                ("MainSecondLib", "$(SELF_SEC)"),
+                ("IncludedFirstLib", "$(SELF_SEC)"),
+                ("IncludedSecondLib", "$(SELF_SEC)"),
+            ],
+            [
+                (item[0], item[4])
+                for item in parser[MODEL_EFI_LIBRARY_CLASS, "IA32"]
+            ],
+        )
+
+    def test_section_macro_is_not_visible_to_own_arch_header(self):
+        parser = self._create_platform_and_include_parser(
+            "OwnArch",
+            (
+                "[LibraryClasses.$(SELF_ARCH)]\n"
+                "  DEFINE SELF_ARCH = IA32\n"
+                "  {Origin}FirstLib|TestPkg/FirstLib.inf\n"
+                "  {Origin}SecondLib|TestPkg/SecondLib.inf\n"
+            ),
+        )
+
+        self.assertEqual([], parser[MODEL_EFI_LIBRARY_CLASS, "IA32"])
+        self.assertEqual(
+            [
+                ("MainFirstLib", "$(SELF_ARCH)"),
+                ("MainSecondLib", "$(SELF_ARCH)"),
+                ("IncludedFirstLib", "$(SELF_ARCH)"),
+                ("IncludedSecondLib", "$(SELF_ARCH)"),
+            ],
+            [
+                (item[0], item[3])
+                for item in parser[MODEL_EFI_LIBRARY_CLASS, "$(SELF_ARCH)"]
+            ],
+        )
+
     def test_reprocessing_does_not_reuse_component_owner_mapping(self):
         GlobalData.gCommandLineDefines["ENABLE_INCLUDE"] = "FALSE"
         platform_content = self._platform_content("Reprocess.inc.dsc").replace(

@@ -328,18 +328,18 @@ class MetaFileParser(object):
                 S1 = ItemList[1].upper()
             else:
                 S1 = TAB_ARCH_COMMON
-            S1 = ReplaceMacro(S1, self._Macros).upper()
+            S1 = ReplaceMacro(S1, self._SectionHeaderMacros).upper()
             ArchList.add(S1)
 
             # S2 may be Platform or ModuleType
             if len(ItemList) > 2:
-                S2 = ReplaceMacro(ItemList[2], self._Macros)
+                S2 = ReplaceMacro(ItemList[2], self._SectionHeaderMacros)
                 if self._SectionName.upper() not in SECTIONS_HAVE_ITEM_PCD_SET:
                     S2 = S2.upper()
             else:
                 S2 = TAB_COMMON
             if len(ItemList) > 3:
-                S3 = ReplaceMacro(ItemList[3], self._Macros)
+                S3 = ReplaceMacro(ItemList[3], self._SectionHeaderMacros)
             else:
                 S3 = TAB_COMMON
             self._Scope.append([S1, S2, S3])
@@ -432,6 +432,16 @@ class MetaFileParser(object):
         Macros.update(self._FileLocalMacros)
         Macros.update(self._GetApplicableSectionMacro())
         return Macros
+
+    ## Macros that may be referenced in a section header
+    #
+    # A macro defined inside a section is scoped to that section, so it is
+    # not visible to any section header, including the header of its own
+    # section.
+    #
+    @property
+    def _SectionHeaderMacros(self):
+        return dict(self._FileLocalMacros)
 
     ## Construct section Macro dict
     def _ConstructSectionMacroDict(self, Name, Value):
@@ -1348,6 +1358,16 @@ class DscParser(MetaFileParser):
                 Macros[PcdName.strip()] = TmpValue
         return Macros
 
+    ## Override parent's method to add the macros which are global to the DSC file
+    @property
+    def _SectionHeaderMacros(self):
+        Macros = {}
+        Macros.update(self._FileLocalMacros)
+        Macros.update(GlobalData.gEdkGlobal)
+        Macros.update(GlobalData.gPlatformDefines)
+        Macros.update(GlobalData.gCommandLineDefines)
+        return Macros
+
     def _PostProcess(self):
         Processer = {
             MODEL_META_DATA_SECTION_HEADER                  :   self.__ProcessSectionHeader,
@@ -1745,7 +1765,7 @@ class DscParser(MetaFileParser):
             for Index in range(3):
                 OriginalValue = Scope[Index]
                 if '$(' in OriginalValue:
-                    Value = ReplaceMacro(OriginalValue, self._Macros)
+                    Value = ReplaceMacro(OriginalValue, self._SectionHeaderMacros)
                     if '$(' not in Value:
                         if Index == 0 or (Index == 1 and SectionName.upper() not in SECTIONS_HAVE_ITEM_PCD_SET):
                             Value = Value.upper()
