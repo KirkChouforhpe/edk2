@@ -958,6 +958,10 @@ class DscParser(MetaFileParser):
         #
         self._InDirective = -1
 
+        # Line range to parse, for the lines that follow an !include
+        self._StartLine = 0
+        self._EndLine = None
+
         # Final valid replacable symbols
         self._Symbols = {}
         #
@@ -981,7 +985,9 @@ class DscParser(MetaFileParser):
 
         Content = self.ProcessMultipleLineCODEValue(Content)
 
-        for Index in range(0, len(Content)):
+        EndLine = len(Content) if self._EndLine is None else self._EndLine
+        AfterInclude = False
+        for Index in range(0, EndLine):
             Line = CleanString(Content[Index])
             # skip empty line
             if Line == '':
@@ -989,6 +995,19 @@ class DscParser(MetaFileParser):
 
             self._CurrentLine = Line
             self._LineIndex = Index
+
+            #
+            # The lines after a top-level !include, up to the next section
+            # header, are parsed after the !include content is in place.
+            # Here, and before the start of a partial parse, only follow the
+            # conditional directives.
+            #
+            if Index < self._StartLine or (AfterInclude and not
+                (Line[0] == TAB_SECTION_START and Line[-1] == TAB_SECTION_END)):
+                if Line[0] == '!':
+                    self._DirectiveParser(Store=False)
+                continue
+            AfterInclude = False
             if self._InSubsection and self._Owner[-1] == -1:
                 self._Owner.append(self._LastItem)
 
@@ -1014,6 +1033,8 @@ class DscParser(MetaFileParser):
                         if self._SubsectionType != MODEL_UNKNOWN and Arch in OwnerId:
                             self._Owner[-1] = OwnerId[Arch]
                         self._DirectiveParser()
+                    # !include before any section header stores no record
+                    AfterInclude = bool(self._Scope) and not self._InSubsection
                 else:
                     self._DirectiveParser()
                 continue
@@ -1062,7 +1083,8 @@ class DscParser(MetaFileParser):
                 if self._SubsectionType == MODEL_UNKNOWN and self._InSubsection:
                     OwnerId[Arch] = self._LastItem
 
-        if self._DirectiveStack:
+        # A partial parse may end inside a conditional block
+        if self._DirectiveStack and self._EndLine is None:
             Type, Line, Text = self._DirectiveStack[-1]
             EdkLogger.error('Parser', FORMAT_INVALID, "No matching '!endif' found",
                             ExtraData=Text, File=self.MetaFile, Line=Line)
@@ -1080,7 +1102,10 @@ class DscParser(MetaFileParser):
         self._ValueList[0] = self._SubsectionName
 
     ## Directive statement parser
-    def _DirectiveParser(self):
+    #
+    #   @param  Store   Store the directive. False only follows it.
+    #
+    def _DirectiveParser(self, Store=True):
         self._ValueList = ['', '', '']
         TokenList = GetSplitValueList(self._CurrentLine, ' ', 1)
         self._ValueList[0:len(TokenList)] = TokenList
@@ -1138,6 +1163,9 @@ class DscParser(MetaFileParser):
                                 File=self.MetaFile, Line=self._LineIndex + 1,
                                 ExtraData=self._CurrentLine)
             self._DirectiveStack.append((ItemType, self._LineIndex + 1, self._CurrentLine))
+
+        if not Store:
+            return
 
         #
         # Model, Value1, Value2, Value3, Arch, ModuleType, BelongsToItem=-1, BelongsToFile=-1,
@@ -1427,6 +1455,10 @@ class DscParser(MetaFileParser):
         self._FileWithError = self.MetaFile
         self._FileLocalMacros = {}
         self._SectionsMacroDict.clear()
+        self._SourceFiles = {-1: self.MetaFile}
+        self._SectionHeader = None
+        self._SectionScope = []
+        self._IncludeEnds = set()
         GlobalData.gPlatformDefines = {}
 
         # Get all macro and PCD which has straightforward value
@@ -1435,6 +1467,17 @@ class DscParser(MetaFileParser):
         self._ContentIndex = 0
         self._InSubsection = False
         while self._ContentIndex < len(self._Content) :
+            #
+            # An !include record is put again after the !include'd content.
+            # There, parse the lines that follow the !include in its file.
+            #
+            Record = self._Content[self._ContentIndex]
+            if Record[1] == MODEL_META_DATA_INCLUDE and Record[0] in self._IncludeEnds:
+                self._IncludeEnds.remove(Record[0])
+                self._Content[self._ContentIndex:self._ContentIndex + 1] = \
+                    self.__ParseLinesAfterInclude(Record)
+                continue
+
             Id, self._ItemType, V1, V2, V3, S1, S2, S3, Owner, self._From, \
                 LineStart, ColStart, LineEnd, ColEnd, Enabled = self._Content[self._ContentIndex]
 
@@ -1472,6 +1515,8 @@ class DscParser(MetaFileParser):
                 self._InSubsection = False
             try:
                 self.__ExpandSectionScope()
+                if self._ItemType == MODEL_META_DATA_SECTION_HEADER:
+                    self.__RecordSectionScope(LineStart)
                 Processer[self._ItemType]()
             except EvaluationException as Excpt:
                 #
@@ -1526,6 +1571,46 @@ class DscParser(MetaFileParser):
         GlobalData.gPlatformDefines.update(self._FileLocalMacros)
         self._PostProcessed = True
         self._Content = None
+
+    ## Remember the expanded scope of the current section
+    #
+    # A section header with several scopes is one record per scope, all on
+    # the same line.
+    #
+    def __RecordSectionScope(self, LineStart):
+        if (self._From, LineStart) != self._SectionHeader:
+            self._SectionHeader = (self._From, LineStart)
+            self._SectionScope = []
+        if self._Scope[0] not in self._SectionScope:
+            self._SectionScope.append(list(self._Scope[0]))
+
+    ## Parse the lines after an !include, in the section its content ends in
+    #
+    # This is the same as pasting the !include'd content into the file. The
+    # lines end at the next record of the file, which is a section header.
+    #
+    def __ParseLinesAfterInclude(self, Include):
+        From, LineStart = Include[9], Include[10]
+        EndLine = None
+        for Record in self._Content[self._ContentIndex + 1:]:
+            if Record[9] == From and Record[10] > LineStart:
+                EndLine = Record[10] - 1
+                break
+
+        # Not through DscParser(), which returns the cached parser of the file
+        FilePath = self._SourceFiles[From]
+        Table = MetaFileStorage(self._RawTable.DB, FilePath, MODEL_FILE_DSC, True)
+        Parser = object.__new__(DscParser)
+        DscParser.__init__(Parser, FilePath, self._FileType, self._Arch, Table,
+                           Owner=Include[8], From=From)
+        Parser._StartLine = LineStart
+        Parser._EndLine = EndLine
+        Parser._SectionName = self._SectionName
+        Parser._SectionType = self._SectionType
+        Parser._Scope = copy.deepcopy(self._SectionScope)
+        Parser.StartParse()
+        return Table.GetAll()
+
     def _ProcessError(self):
         if not self._Enabled:
             return
@@ -1646,6 +1731,12 @@ class DscParser(MetaFileParser):
                                  MODEL_META_DATA_CONDITIONAL_STATEMENT_IFNDEF]:
                     break
         elif self._ItemType == MODEL_META_DATA_INCLUDE:
+            # Not in a subsection, the same as when the file was read
+            if not self._InSubsection:
+                Include = self._Content[self._ContentIndex - 1]
+                self._IncludeEnds.add(Include[0])
+                self._Content.insert(self._ContentIndex, Include)
+
             # The included file must be relative to workspace or same directory as DSC file
             __IncludeMacros = {}
             #
@@ -1677,6 +1768,7 @@ class DscParser(MetaFileParser):
                 self._FileWithError = IncludedFile1
 
                 FromItem = self._Content[self._ContentIndex - 1][0]
+                self._SourceFiles[FromItem] = IncludedFile1
                 if self._InSubsection:
                     Owner = self._Content[self._ContentIndex - 1][8]
                 else:
