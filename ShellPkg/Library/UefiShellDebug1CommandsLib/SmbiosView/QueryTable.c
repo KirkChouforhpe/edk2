@@ -46,6 +46,10 @@ TABLE_ITEM  SystemWakeupTypeTable[] = {
   },
   {
     0x7,
+    L" PCI PME#"
+  },
+  {
+    0x8,
     L" AC Power Restored"
   }
 };
@@ -700,6 +704,10 @@ TABLE_ITEM  ProcessorUpgradeTable[] = {
   {
     0x57,
     L"Socket BGA2833"
+  },
+  {
+    0xFF,
+    L"Not listed, see Socket Type"
   }
 };
 
@@ -1913,6 +1921,14 @@ TABLE_ITEM  SystemSlotLengthTable[] = {
     0x04,
     L" Long Length"
   },
+  {
+    0x05,
+    L" 2.5\" drive form factor"
+  },
+  {
+    0x06,
+    L" 3.5\" drive form factor"
+  }
 };
 
 TABLE_ITEM  SystemSlotHeightTable[] = {
@@ -1977,7 +1993,7 @@ TABLE_ITEM  SlotCharacteristics1Table[] = {
 TABLE_ITEM  SlotCharacteristics2Table[] = {
   {
     0,
-    L" PCI slot supports Power Management Enable (PME#) signal"
+    L" PCI slot supports Power Management Event (PME#) signal"
   },
   {
     1,
@@ -2005,7 +2021,7 @@ TABLE_ITEM  SlotCharacteristics2Table[] = {
   },
   {
     7,
-    L" Reserved"
+    L" Flexbus slot, CXL 3.0 capable"
   }
 };
 
@@ -2073,6 +2089,14 @@ TABLE_ITEM  OnboardDeviceTypesTable[] = {
   {
     0x10,
     L"  UFS Controller"
+  },
+  {
+    0x11,
+    L"  InfiniBand Controller"
+  },
+  {
+    0x12,
+    L"  GPU Controller"
   }
 };
 
@@ -2495,6 +2519,10 @@ TABLE_ITEM  PostResultsBitmapDw2Table[] = {
 };
 
 TABLE_ITEM  SELSysManagementTypesTable[] = {
+  {
+    0x00,
+    L" +2.5V Out of range, #1 "
+  },
   {
     0x01,
     L" +2.5V Out of range, #2 "
@@ -2964,6 +2992,10 @@ TABLE_ITEM  MemoryDeviceTypeDetailTable[] = {
   {
     14,
     L" Unbuffered(Unregistered)"
+  },
+  {
+    15,
+    L" LRDIMM"
   }
 };
 
@@ -3155,6 +3187,14 @@ TABLE_ITEM  PointingDeviceTypeTable[] = {
     0x07,
     L"  Touch Pad"
   },
+  {
+    0x08,
+    L"  Touch Screen"
+  },
+  {
+    0x09,
+    L"  Optical Sensor"
+  }
 };
 
 TABLE_ITEM  PointingDeviceInterfaceTable[] = {
@@ -3188,7 +3228,7 @@ TABLE_ITEM  PointingDeviceInterfaceTable[] = {
   },
   {
     0x08,
-    L" ADB(Apple Desktop Bus"
+    L" ADB(Apple Desktop Bus)"
   },
   {
     0xA0,
@@ -3196,12 +3236,20 @@ TABLE_ITEM  PointingDeviceInterfaceTable[] = {
   },
   {
     0xA1,
-    L" Bus mouse mirco-DIN"
+    L" Bus mouse micro-DIN"
   },
   {
     0xA2,
     L" USB"
   },
+  {
+    0xA3,
+    L" I2C"
+  },
+  {
+    0xA4,
+    L" SPI"
+  }
 };
 
 TABLE_ITEM  PBDeviceChemistryTable[] = {
@@ -3967,6 +4015,10 @@ TABLE_ITEM  StructureTypeInfoTable[] = {
   {
     45,
     L" Firmware Inventory Information"
+  },
+  {
+    46,
+    L" String Property"
   },
   {
     0x7E,
